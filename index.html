@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>네이버 쇼핑 카테고리 검색</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI','Apple SD Gothic Neo',sans-serif; background:#f0f4f8; color:#1a202c; min-height:100vh; padding:32px 16px; }
+  h1 { text-align:center; font-size:1.6rem; font-weight:700; margin-bottom:28px; color:#2d3748; }
+  h1 span { color:#03c75a; }
+  .card { background:#fff; border-radius:12px; box-shadow:0 2px 12px rgba(0,0,0,.08); padding:24px; margin-bottom:20px; max-width:800px; margin-left:auto; margin-right:auto; }
+  .card h2 { font-size:1rem; font-weight:600; color:#4a5568; margin-bottom:16px; padding-bottom:8px; border-bottom:2px solid #f0f4f8; }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .grid-4 { display:grid; grid-template-columns:2fr 2fr 2fr 1fr; gap:12px; }
+  label { font-size:.8rem; font-weight:600; color:#718096; display:block; margin-bottom:4px; }
+  input, textarea { width:100%; border:1.5px solid #e2e8f0; border-radius:8px; padding:9px 12px; font-size:.9rem; transition:border-color .2s; outline:none; font-family:inherit; }
+  input:focus, textarea:focus { border-color:#03c75a; }
+  textarea { resize:vertical; min-height:120px; line-height:1.6; }
+  .hint { font-size:.75rem; color:#a0aec0; margin-top:4px; }
+
+  /* 파일 드롭존 */
+  .file-drop { border:2px dashed #cbd5e0; border-radius:10px; padding:20px 16px; text-align:center; cursor:pointer; transition:border-color .2s,background .2s; user-select:none; }
+  .file-drop:hover, .file-drop.active { border-color:#03c75a; background:#f0fff4; }
+  .file-drop.loaded { border-color:#03c75a; border-style:solid; background:#f0fff4; }
+  .file-icon { font-size:1.6rem; display:block; margin-bottom:6px; }
+  .file-name { font-size:.82rem; color:#4a5568; }
+  .file-name.done { color:#276749; font-weight:600; }
+
+  button#searchBtn { display:block; width:100%; max-width:800px; margin:0 auto 24px; padding:14px; background:#03c75a; color:#fff; border:none; border-radius:10px; font-size:1rem; font-weight:700; cursor:pointer; transition:background .2s,transform .1s; }
+  button#searchBtn:hover  { background:#02a84b; }
+  button#searchBtn:active { transform:scale(.98); }
+  button#searchBtn:disabled { background:#a0aec0; cursor:not-allowed; }
+
+  #status-bar { max-width:800px; margin:0 auto 16px; padding:10px 16px; border-radius:8px; font-size:.85rem; display:none; }
+  #status-bar.info    { background:#ebf8ff; color:#2b6cb0; display:block; }
+  #status-bar.success { background:#f0fff4; color:#276749; display:block; }
+  #status-bar.error   { background:#fff5f5; color:#c53030; display:block; }
+
+  #results-container { max-width:800px; margin:0 auto; }
+  .result-item { background:#fff; border-radius:10px; box-shadow:0 1px 8px rgba(0,0,0,.07); margin-bottom:14px; overflow:hidden; }
+  .result-header { display:flex; align-items:center; gap:10px; padding:12px 16px; background:#f7fafc; border-bottom:1px solid #e2e8f0; }
+  .badge { font-size:.7rem; font-weight:700; padding:3px 8px; border-radius:99px; }
+  .badge.success { background:#c6f6d5; color:#276749; }
+  .badge.fail    { background:#fed7d7; color:#c53030; }
+  .keyword-label { font-weight:700; font-size:.95rem; }
+  .product-label { font-size:.82rem; color:#718096; }
+  .result-body { padding:14px 16px; }
+  .cat-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; align-items:center; }
+  .cat-tag { background:#ebf8ff; color:#2c5282; border-radius:6px; padding:3px 10px; font-size:.8rem; font-weight:600; }
+  .cat-arrow { color:#a0aec0; font-size:.8rem; }
+  .db-box { background:#f7fafc; border-radius:8px; padding:10px 14px; font-size:.8rem; font-family:'Courier New',monospace; color:#4a5568; word-break:break-all; white-space:pre-wrap; }
+  .db-empty { color:#a0aec0; font-style:italic; font-family:inherit; }
+
+  .export-btn { width:100%; max-width:800px; margin:0 auto 32px; display:none; padding:11px; background:#fff; color:#2d3748; border:1.5px solid #e2e8f0; border-radius:10px; font-size:.9rem; font-weight:600; cursor:pointer; transition:background .15s; }
+  .export-btn:hover { background:#f7fafc; }
+
+  .spinner { display:inline-block; width:14px; height:14px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:spin .6s linear infinite; vertical-align:middle; margin-right:6px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<h1>🛒 네이버 쇼핑 <span>카테고리 검색기</span></h1>
+
+<!-- ① 파일 업로드 -->
+<div class="card">
+  <h2>📂 파일로 불러오기 <span style="font-weight:400;color:#a0aec0">(선택 · 업로드 시 아래 항목 자동 입력)</span></h2>
+  <div class="grid-2">
+    <div>
+      <label>secrets.json</label>
+      <div class="file-drop" id="dropSecrets"
+           onclick="document.getElementById('fileSecrets').click()"
+           ondragover="onDragOver(event,'dropSecrets')"
+           ondragleave="onDragLeave('dropSecrets')"
+           ondrop="onDrop(event,'secrets')">
+        <input type="file" id="fileSecrets" accept=".json" style="display:none"
+               onchange="loadSecretsFile(this.files[0])">
+        <span class="file-icon">📄</span>
+        <span class="file-name" id="secretsFileName">클릭 또는 드래그로 업로드</span>
+      </div>
+      <p class="hint">NAVER_CLIENT_ID / NAVER_CLIENT_SECRET / DB_* 를 자동으로 채워줍니다</p>
+    </div>
+    <div>
+      <label>keywords.txt</label>
+      <div class="file-drop" id="dropKeywords"
+           onclick="document.getElementById('fileKeywords').click()"
+           ondragover="onDragOver(event,'dropKeywords')"
+           ondragleave="onDragLeave('dropKeywords')"
+           ondrop="onDrop(event,'keywords')">
+        <input type="file" id="fileKeywords" accept=".txt" style="display:none"
+               onchange="loadKeywordsFile(this.files[0])">
+        <span class="file-icon">📝</span>
+        <span class="file-name" id="keywordsFileName">클릭 또는 드래그로 업로드</span>
+      </div>
+      <p class="hint">한 줄에 하나씩 적힌 키워드 목록을 자동으로 채워줍니다</p>
+    </div>
+  </div>
+</div>
+
+<!-- ② API 설정 -->
+<div class="card">
+  <h2>🔑 네이버 API 설정</h2>
+  <div class="grid-2">
+    <div>
+      <label>Client ID</label>
+      <input type="text" id="clientId" placeholder="네이버 개발자센터 Client ID">
+    </div>
+    <div>
+      <label>Client Secret</label>
+      <input type="password" id="clientSecret" placeholder="Client Secret">
+    </div>
+  </div>
+</div>
+
+<!-- ③ DB 설정 -->
+<div class="card">
+  <h2>🗄️ MySQL DB 설정 <span style="font-weight:400;color:#a0aec0">(선택)</span></h2>
+  <div class="grid-4">
+    <div><label>Host</label><input type="text" id="dbHost" placeholder="localhost"></div>
+    <div><label>Database</label><input type="text" id="dbName" placeholder="DB 이름"></div>
+    <div><label>User</label><input type="text" id="dbUser" placeholder="root"></div>
+    <div><label>Port</label><input type="number" id="dbPort" placeholder="3306" value="3306"></div>
+  </div>
+  <div style="margin-top:12px">
+    <label>Password</label>
+    <input type="password" id="dbPass" placeholder="DB 비밀번호">
+  </div>
+</div>
+
+<!-- ④ 키워드 -->
+<div class="card">
+  <h2>🔍 검색 키워드</h2>
+  <label>키워드 목록</label>
+  <textarea id="keywords" placeholder="키워드를 한 줄에 하나씩 입력하세요.&#10;예:&#10;무선 이어폰&#10;노트북 거치대&#10;캠핑 텐트"></textarea>
+  <p class="hint">한 줄에 하나씩 입력 · 빈 줄은 자동으로 무시됩니다</p>
+</div>
+
+<button id="searchBtn" onclick="runSearch()">검색 시작</button>
+<div id="status-bar"></div>
+<div id="results-container"></div>
+<button class="export-btn" id="exportBtn" onclick="exportTxt()">📥 결과 텍스트 파일로 저장</button>
+
+<script>
+  let lastResults = [];
+
+  // ── 드래그 앤 드롭 ───────────────────────────────────────
+  function onDragOver(e, id) { e.preventDefault(); document.getElementById(id).classList.add('active'); }
+  function onDragLeave(id)   { document.getElementById(id).classList.remove('active'); }
+  function onDrop(e, type) {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    type === 'secrets' ? loadSecretsFile(file) : loadKeywordsFile(file);
+  }
+
+  // ── secrets.json 읽기 ────────────────────────────────────
+  function loadSecretsFile(file) {
+    if (!file) return;
+    new FileReader().onload = function(e) {
+      try {
+        const s = JSON.parse(e.target.result);
+        if (s.NAVER_CLIENT_ID)     document.getElementById('clientId').value    = s.NAVER_CLIENT_ID;
+        if (s.NAVER_CLIENT_SECRET) document.getElementById('clientSecret').value = s.NAVER_CLIENT_SECRET;
+        if (s.DB_HOST)     document.getElementById('dbHost').value = s.DB_HOST;
+        if (s.DB_NAME)     document.getElementById('dbName').value = s.DB_NAME;
+        if (s.DB_USER)     document.getElementById('dbUser').value = s.DB_USER;
+        if (s.DB_PASSWORD) document.getElementById('dbPass').value = s.DB_PASSWORD;
+        if (s.DB_PORT)     document.getElementById('dbPort').value = s.DB_PORT;
+        markLoaded('dropSecrets', 'secretsFileName', '✅ ' + file.name);
+      } catch { setStatus('secrets.json 파싱 오류: 올바른 JSON 파일인지 확인해주세요.', 'error'); }
+    };
+    const r = new FileReader(); r.onload = function(e) {
+      try {
+        const s = JSON.parse(e.target.result);
+        if (s.NAVER_CLIENT_ID)     document.getElementById('clientId').value    = s.NAVER_CLIENT_ID;
+        if (s.NAVER_CLIENT_SECRET) document.getElementById('clientSecret').value = s.NAVER_CLIENT_SECRET;
+        if (s.DB_HOST)     document.getElementById('dbHost').value = s.DB_HOST;
+        if (s.DB_NAME)     document.getElementById('dbName').value = s.DB_NAME;
+        if (s.DB_USER)     document.getElementById('dbUser').value = s.DB_USER;
+        if (s.DB_PASSWORD) document.getElementById('dbPass').value = s.DB_PASSWORD;
+        if (s.DB_PORT)     document.getElementById('dbPort').value = s.DB_PORT;
+        markLoaded('dropSecrets', 'secretsFileName', '✅ ' + file.name);
+      } catch { setStatus('secrets.json 파싱 오류: 올바른 JSON 파일인지 확인해주세요.', 'error'); }
+    };
+    r.readAsText(file);
+  }
+
+  // ── keywords.txt 읽기 ────────────────────────────────────
+  function loadKeywordsFile(file) {
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = function(e) {
+      document.getElementById('keywords').value = e.target.result.trim();
+      const count = e.target.result.split('\n').filter(l => l.trim()).length;
+      markLoaded('dropKeywords', 'keywordsFileName', '✅ ' + file.name + ' (' + count + '개 키워드)');
+    };
+    r.readAsText(file, 'utf-8');
+  }
+
+  function markLoaded(dropId, nameId, text) {
+    document.getElementById(dropId).classList.add('loaded');
+    const sp = document.getElementById(nameId);
+    sp.textContent = text; sp.className = 'file-name done';
+  }
+
+  // ── 검색 실행 ────────────────────────────────────────────
+  async function runSearch() {
+    const clientId     = document.getElementById('clientId').value.trim();
+    const clientSecret = document.getElementById('clientSecret').value.trim();
+    const keywords     = document.getElementById('keywords').value.trim();
+    const dbHost       = document.getElementById('dbHost').value.trim();
+    const dbName       = document.getElementById('dbName').value.trim();
+    const dbUser       = document.getElementById('dbUser').value.trim();
+    const dbPass       = document.getElementById('dbPass').value;
+    const dbPort       = document.getElementById('dbPort').value;
+
+    if (!clientId || !clientSecret) { setStatus('네이버 API Client ID와 Secret을 입력해주세요.', 'error'); return; }
+    if (!keywords)                  { setStatus('검색 키워드를 입력해주세요.', 'error'); return; }
+
+    const btn = document.getElementById('searchBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>검색 중...';
+    setStatus('API 호출 중입니다. 잠시 기다려주세요...', 'info');
+    document.getElementById('results-container').innerHTML = '';
+    document.getElementById('exportBtn').style.display = 'none';
+
+    try {
+      const res = await fetch('/api/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: clientId, client_secret: clientSecret, keywords,
+          db: dbHost ? { host:dbHost, name:dbName, user:dbUser, password:dbPass, port:dbPort } : {}
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) { setStatus(data.error || '오류 발생', 'error'); return; }
+      lastResults = data.results;
+      renderResults(data);
+      const ok = data.results.filter(r => r.api.status === 'success').length;
+      setStatus(`완료! 총 ${data.results.length}개 중 ${ok}개 성공 · DB: ${data.db_status}`, 'success');
+      if (data.results.length) document.getElementById('exportBtn').style.display = 'block';
+    } catch(e) {
+      setStatus('서버 오류: ' + e.message, 'error');
+    } finally {
+      btn.disabled = false; btn.innerHTML = '검색 시작';
+    }
+  }
+
+  // ── 결과 렌더링 ──────────────────────────────────────────
+  function renderResults(data) {
+    const c = document.getElementById('results-container');
+    c.innerHTML = '';
+    data.results.forEach(row => {
+      const api = row.api, isOk = api.status === 'success', cat = isOk ? api.category : null;
+      const catHtml = cat
+        ? ['大','中','小','細'].filter(k=>cat[k])
+            .map((k,i,a)=>`<span class="cat-tag">${cat[k]}</span>${i<a.length-1?'<span class="cat-arrow">›</span>':''}`)
+            .join('')
+        : '';
+      const dbHtml = row.db
+        ? escHtml(JSON.stringify(row.db, null, 2))
+        : (data.db_status.includes('성공') ? '<span class="db-empty">일치하는 DB 데이터 없음</span>' : '');
+      c.innerHTML += `
+        <div class="result-item">
+          <div class="result-header">
+            <span class="badge ${isOk?'success':'fail'}">${isOk?'성공':'실패'}</span>
+            <span class="keyword-label">${escHtml(row.keyword)}</span>
+            ${isOk?`<span class="product-label">→ ${escHtml(api.matched_product)}</span>`:''}
+          </div>
+          <div class="result-body">
+            ${isOk?`<div class="cat-row">${catHtml}</div>`:`<p style="color:#c53030;font-size:.85rem">${escHtml(api.message||'')}</p>`}
+            ${dbHtml?`<div class="db-box">${dbHtml}</div>`:''}
+          </div>
+        </div>`;
+    });
+  }
+
+  // ── TXT 저장 ─────────────────────────────────────────────
+  function exportTxt() {
+    const lines = lastResults.filter(r=>r.db).map(r=>`${JSON.stringify(r.db)} :: [검색어: ${r.keyword}]`);
+    if (!lines.length) { alert('저장할 DB 결과가 없습니다.'); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')], {type:'text/plain;charset=utf-8'}));
+    a.download = 'search_result.txt'; a.click();
+  }
+
+  function setStatus(msg, type) { const el = document.getElementById('status-bar'); el.textContent = msg; el.className = type; }
+  function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+</body>
+</html>
